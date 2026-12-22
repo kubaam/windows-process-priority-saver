@@ -15,7 +15,7 @@ cd windows-process-priority-saver
 .\Install.bat
 ```
 
-No Git? Use **Code > Download ZIP**, extract it to a folder you will keep, and double-click `Install.bat`.
+No Git? Download the zip from the [latest release](https://github.com/kubaam/windows-process-priority-saver/releases/latest), extract it to a folder you will keep, and double-click `Install.bat`.
 
 Then set a priority as usual:
 
@@ -80,3 +80,7 @@ Valid values are `Idle` (shown as Low in Task Manager), `BelowNormal`, `Normal`,
 ## Contributing
 
 Issues and pull requests are welcome.
+
+## License
+
+[MIT](LICENSE)
