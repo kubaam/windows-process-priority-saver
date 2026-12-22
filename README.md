@@ -1,38 +1,82 @@
 # Windows Process Priority Saver
 
-A lightweight, zero-dependency background daemon written in native PowerShell that automatically monitors, saves, and restores custom CPU priorities set in Windows Task Manager.
+Remembers the CPU priority you set in Task Manager and applies it again each time that program starts, for Windows users tired of setting it by hand.
 
-Windows Task Manager does not natively persist process priority classes across restarts. This utility solves that limitation by running a silent monitoring loop in the background.
+[![Stars](https://img.shields.io/github/stars/kubaam/windows-process-priority-saver)](https://github.com/kubaam/windows-process-priority-saver/stargazers)
+[![Last commit](https://img.shields.io/github/last-commit/kubaam/windows-process-priority-saver)](https://github.com/kubaam/windows-process-priority-saver/commits)
 
-## Features
+Task Manager forgets a process priority as soon as the program closes. This small PowerShell script runs in the background, notices the change and saves it as a rule.
 
-- **Automatic Saving**: If you manually change a process's CPU priority in Task Manager (e.g., setting `chrome.exe` to `High`), the script automatically detects this change and saves it.
-- **Automatic Restoring**: Whenever a process starts, the script detects it and instantly applies your saved custom priority class.
-- **Zero Overhead**: Uses native .NET APIs for process scanning. Runs on a 5-second sleep interval, ensuring 0% CPU consumption.
-- **Silent Background Run**: Automatically registers via a silent VBScript launcher in the user's Startup folder, running hidden (no console window popups) at system logon without requiring Administrator privileges.
-- **Clean Configuration**: Saves rules in a simple JSON file (`priority_rules.json`).
+## Quick start
 
-## How to Install (Autostart)
+```bat
+git clone https://github.com/kubaam/windows-process-priority-saver.git
+cd windows-process-priority-saver
+.\Install.bat
+```
 
-To register the script to run automatically at user logon:
+No Git? Use **Code > Download ZIP**, extract it to a folder you will keep, and double-click `Install.bat`.
 
-- Simply double-click **`Install.bat`** (or run it in a terminal).
-- Alternatively, run `.\RegisterStartupTask.ps1` in PowerShell.
+Then set a priority as usual:
 
-The background daemon will start immediately and automatically run on future logins.
+1. Open Task Manager and go to the **Details** tab.
+2. Right-click a process, choose **Set priority**, and pick a level.
+3. Wait about 5 seconds. The rule is saved and applied the next time the program starts.
 
-## How to Uninstall
+To forget a rule, set the priority back to **Normal** while the program is running.
 
-To stop the background monitoring and remove the startup link:
+## Normal or administrator install
 
-- Simply double-click **`Uninstall.bat`** (or run it in a terminal).
-- Alternatively, run `.\RegisterStartupTask.ps1 -Uninstall` in PowerShell.
+| | Double-click `Install.bat` | Run `Install.bat` as administrator |
+|---|---|---|
+| Starts at logon through | A `.vbs` file in your Startup folder | A scheduled task named `ProcessPrioritySaver` |
+| Can manage | Programs running with your normal rights | Elevated programs too |
+| Uninstall | Double-click `Uninstall.bat` | Run `Uninstall.bat` as administrator |
 
-## Files
+Both start right away and run without a visible window. You can also call the script behind them directly:
 
-- `Install.bat`: Double-click to install/register autostart.
-- `Uninstall.bat`: Double-click to uninstall/stop the daemon.
-- `ProcessPrioritySaver.ps1`: The main background daemon script.
-- `RegisterStartupTask.ps1`: Helper script to register/unregister the startup link.
-- `priority_rules.json`: Local database file storing process name -> priority mapping.
-- `README.md`: Project documentation.
+```powershell
+powershell -ExecutionPolicy Bypass -File .\RegisterStartupTask.ps1
+powershell -ExecutionPolicy Bypass -File .\RegisterStartupTask.ps1 -Uninstall
+```
+
+## Uninstall
+
+`Uninstall.bat` removes the startup entry and stops the background process. It leaves your rules in `priority_rules.json`; delete the folder to remove everything.
+
+## Rules file
+
+Rules are stored in `priority_rules.json` next to the scripts, using process names without `.exe`:
+
+```json
+{
+    "obs64": "High",
+    "HandBrake": "BelowNormal"
+}
+```
+
+Valid values are `Idle` (shown as Low in Task Manager), `BelowNormal`, `Normal`, `AboveNormal`, `High` and `RealTime`. The file is read only at startup, so run `Install.bat` again after you edit it by hand.
+
+## How it works
+
+`ProcessPrioritySaver.ps1` lists running processes every 5 seconds. For a new process it applies the saved rule, if there is one. For a process it already knows, it compares the priority with the last check and saves any difference.
+
+## Limits
+
+- A rule can take about 5 seconds to apply after a program starts.
+- Rules match by process name, so they cover every process with that name.
+- The script cannot tell who changed a priority. If a program changes its own, that is saved as a rule too.
+- Processes that Windows does not let the script open are skipped. This can include protected system processes and some games with anti-cheat.
+- Keep the folder where it is after installing, because the startup entry points to it. If you move it, run `Install.bat` again.
+
+## Troubleshooting
+
+**Priority is not saved for one program.** It may be running as administrator. Run `Install.bat` as administrator.
+
+**Rules disappeared after a restart.** Earlier versions could not read the rules file in Windows PowerShell 5.1. Restart Windows once to stop the old background process, update to the current version and run `Install.bat` again.
+
+**See what it is doing.** Run `Uninstall.bat`, then start `powershell -ExecutionPolicy Bypass -File .\ProcessPrioritySaver.ps1` in a terminal. It prints each change it detects or applies.
+
+## Contributing
+
+Issues and pull requests are welcome.

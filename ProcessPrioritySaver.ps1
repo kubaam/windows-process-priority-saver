@@ -14,11 +14,12 @@ function Load-Rules {
             if ([string]::IsNullOrWhiteSpace($Content)) {
                 return @{}
             }
-            $Json = ConvertFrom-Json $Content -AsHashtable
-            if ($null -eq $Json) {
-                return @{}
+            # Windows PowerShell 5.1 has no ConvertFrom-Json -AsHashtable
+            $Loaded = @{}
+            foreach ($Property in (ConvertFrom-Json $Content).PSObject.Properties) {
+                $Loaded[$Property.Name] = $Property.Value
             }
-            return $Json
+            return $Loaded
         } catch {
             Write-Warning "Failed to load rules, starting fresh: $_"
             return @{}

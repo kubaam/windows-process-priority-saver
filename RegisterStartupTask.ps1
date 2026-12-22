@@ -24,15 +24,11 @@ $IsAdmin = $Principal.IsInRole([Security.Principal.WindowsBuiltInRole]::Administ
 # Helper to stop running daemon processes
 function Stop-Daemon {
     Write-Output "Stopping any running ProcessPrioritySaver instances..."
-    $Processes = Get-Process -Name powershell -ErrorAction SilentlyContinue | Where-Object {
-        try {
-            $_.CommandLine -like "*ProcessPrioritySaver.ps1*"
-        } catch {
-            $false
-        }
-    }
+    # Get-Process has no CommandLine property in Windows PowerShell 5.1
+    $Processes = @(Get-CimInstance Win32_Process -Filter "Name='powershell.exe'" |
+        Where-Object { $_.CommandLine -like "*ProcessPrioritySaver.ps1*" })
     if ($Processes) {
-        $Processes | Stop-Process -Force
+        $Processes | ForEach-Object { Stop-Process -Id $_.ProcessId -Force }
         Write-Output "Stopped $($Processes.Count) process(es)."
     } else {
         Write-Output "No running instances found."
