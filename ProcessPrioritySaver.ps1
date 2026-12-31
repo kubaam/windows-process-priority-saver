@@ -30,11 +30,23 @@ function Load-Rules {
 
 # Save rules
 function Save-Rules ($Rules) {
+    $TempPath = "$ConfigPath.$([Guid]::NewGuid().ToString('N')).tmp"
     try {
         $Json = ConvertTo-Json $Rules -Depth 10
-        Set-Content -Path $ConfigPath -Value $Json -Force
+        Set-Content -LiteralPath $TempPath -Value $Json -Encoding UTF8 -ErrorAction Stop
+        if ([IO.File]::Exists($ConfigPath)) {
+            [IO.File]::Replace($TempPath, $ConfigPath, [NullString]::Value)
+        } else {
+            [IO.File]::Move($TempPath, $ConfigPath)
+        }
+        return $true
     } catch {
-        Write-Error "Failed to save rules to ${ConfigPath}: $_"
+        Write-Warning "Failed to save rules to ${ConfigPath}; will retry: $_"
+        return $false
+    } finally {
+        if (Test-Path -LiteralPath $TempPath) {
+            Remove-Item -LiteralPath $TempPath -Force -ErrorAction SilentlyContinue
+        }
     }
 }
 
@@ -45,6 +57,7 @@ function Get-PriorityString ($PriorityClass) {
 
 # Initialize state
 $Rules = Load-Rules
+$RulesDirty = $false
 $SeenProcesses = @{} # Key: PID, Value: [PSCustomObject]@{ Name; StartTime; LastPriority }
 
 Write-Output "Process Priority Saver started. Monitoring priority changes..."
@@ -117,13 +130,13 @@ while ($true) {
                     # If changed back to Normal, remove the custom rule to keep config clean
                     if ($Rules.ContainsKey($ProcName)) {
                         $Rules.Remove($ProcName)
-                        Save-Rules $Rules
-                        Write-Output "[$(Get-Date -Format 'HH:mm:ss')] Removed rule for $ProcName (returned to Normal)"
+                        $RulesDirty = $true
+                        Write-Output "[$(Get-Date -Format 'HH:mm:ss')] Rule removed in memory for $ProcName (returned to Normal)"
                     }
                 } else {
                     $Rules[$ProcName] = $CurrentPriority
-                    Save-Rules $Rules
-                    Write-Output "[$(Get-Date -Format 'HH:mm:ss')] Saved rule: $ProcName -> $CurrentPriority"
+                    $RulesDirty = $true
+                    Write-Output "[$(Get-Date -Format 'HH:mm:ss')] Rule updated in memory: $ProcName -> $CurrentPriority"
                 }
 
                 # Update state
@@ -141,6 +154,12 @@ while ($true) {
     }
     foreach ($ProcId in $KeysToRemove) {
         $SeenProcesses.Remove($ProcId)
+    }
+
+    # Retry a failed save on the next poll, even if no priority changes again.
+    if ($RulesDirty -and (Save-Rules $Rules)) {
+        $RulesDirty = $false
+        Write-Output "[$(Get-Date -Format 'HH:mm:ss')] Saved priority rules."
     }
 
     # Sleep for 5 seconds (extremely lightweight)
